@@ -22,3 +22,7 @@ pub mod internal {
 //~^^^ ERROR failed to parse intra-doc path
 //~^^ ERROR failed to parse intra-doc path
 pub struct A;
+
+/// [`r#async`]
+//~^ ERROR unresolved link
+pub struct B;

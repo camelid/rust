@@ -1,5 +1,6 @@
 #![crate_type = "lib"]
-#![allow(rustdoc::broken_intra_doc_links)]
+#![expect(rustdoc::broken_intra_doc_links)]
+// ^ due to link not containing `r#`
 
 pub mod internal {
     //@ has 'raw_ident_eliminate_r_hashtag/internal/struct.mod.html'
