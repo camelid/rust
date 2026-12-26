@@ -11,13 +11,13 @@ use pulldown_cmark::{
 use rustc_ast::attr::AttributeExt;
 use rustc_ast::comments::beautify_doc_string;
 use rustc_ast::token::DocFragmentKind;
-use rustc_ast::{self as ast, AttrKind, AttrStyle, PathSegment};
+use rustc_ast::{self as ast, AttrKind, AttrStyle, Path, PathSegment};
 use rustc_attr_ir::{Attribute, AttributeKind, DocAttribute};
 use rustc_data_structures::fx::FxIndexMap;
 use rustc_data_structures::sync::Lock;
 use rustc_data_structures::unord::UnordSet;
 use rustc_errors::emitter::Emitter;
-use rustc_errors::{DiagCtxt, DiagInner, format_diag_message};
+use rustc_errors::{DiagCtxt, DiagInner, FatalError, format_diag_message};
 use rustc_middle::ty::TyCtxt;
 use rustc_parse::exp;
 use rustc_parse::lexer::StripTokens;
@@ -460,6 +460,26 @@ impl IntraDocLinkParser {
         // FIXME: should we reset with a fresh dcx each time? probably...
         assert!(!self.buffer.borrow().has_errors);
 
+        let path = match rustc_span::fatal_error::catch_fatal_errors(|| self.do_parse(path_str)) {
+            Ok(Ok(p)) => p,
+            Ok(Err(errs)) => return Err(errs),
+            Err(FatalError) => return Err(self.buffer.borrow_mut().take()),
+        };
+        if self.buffer.borrow().has_errors {
+            return Err(self.buffer.borrow_mut().take());
+        }
+
+        for s in &path.segments {
+            if let Some(args) = &s.args
+                && !args.is_angle_bracketed()
+            {
+                return Err(vec![format!("segment `{}` has fn-sugar generic args", s.ident)]);
+            }
+        }
+        Ok(path.segments)
+    }
+
+    fn do_parse(&self, path_str: &str) -> Result<Path, Vec<String>> {
         let file_name = FileName::intra_doc_link_source_code(path_str);
         let mut parser = match rustc_parse::new_parser_from_source_str(
             &self.psess,
@@ -481,21 +501,11 @@ impl IntraDocLinkParser {
             e.emit();
             self.buffer.borrow_mut().take()
         })?;
-        if self.buffer.borrow().has_errors {
-            return Err(self.buffer.borrow_mut().take());
-        }
-        for s in &path.segments {
-            if let Some(args) = &s.args
-                && !args.is_angle_bracketed()
-            {
-                return Err(vec![format!("segment `{}` has fn-sugar generic args", s.ident)]);
-            }
-        }
-        Ok(path.segments)
+        Ok(path)
     }
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct DiagBuffer {
     messages: Vec<String>,
     has_errors: bool,
