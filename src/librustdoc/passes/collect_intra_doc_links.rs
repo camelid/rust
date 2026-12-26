@@ -1146,18 +1146,24 @@ fn preprocess_link(
     let (path_parsed, old_syntax) = match doc_link_parser.parse(&*path_str) {
         Ok(path) => (path, None),
         Err(msgs) => {
+            // The link is not an intra-doc link if it contains spaces but no angle brackets.
+            if path_str.contains(' ') && !path_str.contains(['<', '>']) {
+                return None;
+            }
+
             let Ok(fake_parsed) = parse_old_intra_doc_as_fake_path(&path_str) else {
                 return Some(PreprocessingResult::Failure(
                     PreprocessingError::InvalidPathSeparator,
                 ));
             };
 
-            // The link is not an intra-doc link if the segments contain spaces.
-            if fake_parsed.iter().any(|s| s.ident.as_str().contains(' ')) {
-                return None;
-            }
-
-            let old_syntax = if resolve_primitive(&path_str, TypeNS).is_some() {
+            let old_syntax = if resolve_primitive(&path_str, TypeNS).is_some()
+                || path_str
+                    .split("::")
+                    .next()
+                    .and_then(|first| resolve_primitive(first, TypeNS))
+                    .is_some()
+            {
                 None
             } else {
                 Some(OldSyntaxError::ParseError(msgs))
