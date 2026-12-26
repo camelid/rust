@@ -1025,10 +1025,26 @@ impl OldSyntaxError {
                 BROKEN_INTRA_DOC_LINKS,
                 format!("failed to parse intra-doc path"),
                 &diag_info,
-                |diag, _sp, _link_range| {
+                |diag, span, _link_range| {
                     for msg in msgs {
-                        diag.note(msg.clone());
+                        if let Some(sp) = span {
+                            diag.span_label(sp, msg.clone());
+                        } else {
+                            diag.note(msg.clone());
+                        }
+
+                        if let Some(kw_with_backticks) =
+                            msg.strip_prefix("expected identifier, found keyword ")
+                        {
+                            let kw = kw_with_backticks.trim_matches('`');
+                            diag.help(format!(
+                                "consider escaping the keyword with `r#` syntax, like `r#{kw}#`"
+                            ));
+                            diag.help("the extra `#` is needed at the very end of the link if there is no URL fragment");
+                        }
                     }
+
+                    diag.note("attempting to resolve the link anyway, but this will be phased out in future versions");
                 },
             ),
         }
@@ -2460,6 +2476,10 @@ fn resolution_failure(
                             break;
                         }
                         name = start;
+                    }
+
+                    if unresolved == "r" && diag_info.ori_link.contains("r#") {
+                        diag.help(format!("to escape a keyword using `r#` syntax, the link must also end with a URL fragment or `#`"));
                     }
 
                     let last_found_module = match *partial_res {
