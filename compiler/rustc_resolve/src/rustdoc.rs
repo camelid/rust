@@ -458,6 +458,7 @@ impl IntraDocLinkParser {
 
     pub fn parse(&self, path_str: &str) -> Result<ThinVec<PathSegment>, Vec<String>> {
         // FIXME: should we reset with a fresh dcx each time? probably...
+        assert!(!self.buffer.borrow().has_errors);
 
         let file_name = FileName::intra_doc_link_source_code(path_str);
         let mut parser = match rustc_parse::new_parser_from_source_str(
@@ -480,15 +481,15 @@ impl IntraDocLinkParser {
             e.emit();
             self.buffer.borrow_mut().take()
         })?;
+        if self.buffer.borrow().has_errors {
+            return Err(self.buffer.borrow_mut().take());
+        }
         for s in &path.segments {
             if let Some(args) = &s.args
                 && !args.is_angle_bracketed()
             {
                 return Err(vec![format!("segment `{}` has fn-sugar generic args", s.ident)]);
             }
-        }
-        if self.buffer.borrow().has_errors {
-            return Err(self.buffer.borrow_mut().take());
         }
         Ok(path.segments)
     }
