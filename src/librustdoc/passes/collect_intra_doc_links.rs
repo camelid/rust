@@ -1014,19 +1014,21 @@ enum PreprocessingResult {
 
 #[derive(Debug)]
 enum OldSyntaxError {
-    ParseError(String),
+    ParseError(Vec<String>),
 }
 
 impl OldSyntaxError {
     fn report(&self, tcx: TyCtxt<'_>, diag_info: &DiagnosticInfo<'_>) {
         match self {
-            Self::ParseError(msg) => report_diagnostic(
+            Self::ParseError(msgs) => report_diagnostic(
                 tcx,
                 BROKEN_INTRA_DOC_LINKS,
                 format!("failed to parse intra-doc path"),
                 &diag_info,
                 |diag, _sp, _link_range| {
-                    diag.note(msg.clone());
+                    for msg in msgs {
+                        diag.note(msg.clone());
+                    }
                 },
             ),
         }
@@ -1158,7 +1160,7 @@ fn preprocess_link(
             let old_syntax = if resolve_primitive(&path_str, TypeNS).is_some() {
                 None
             } else {
-                Some(OldSyntaxError::ParseError(msgs.join(", ")))
+                Some(OldSyntaxError::ParseError(msgs))
             };
             (fake_parsed, old_syntax)
         }
